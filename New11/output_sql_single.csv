@@ -1,0 +1,21 @@
+Requirement_ID,Target_Table,Select_Columns,Criteria,Distinct_Flag,Group_By,Having,Order_By,Limit,Offset,Joins_JSON,Window_Functions_JSON,Parameters_JSON,Notes,SQL_Query,SQL_Params_JSON,Validation_Status,Validation_Message
+R1,public.orders o,"o.id, o.customer_id, o.amount","[{""col"":""o.order_date"",""op"":"">="",""val"":""{{start_date}}""},{""col"":""o.status"",""op"":""IN"",""val"":[""SHIPPED"",""DELIVERED""]}]",false,,,o.order_date DESC,100,0,,,"{""start_date"":""2024-01-01""}",Basic select with params + IN,"SELECT o.id, o.customer_id, o.amount
+FROM public.orders o
+WHERE o.order_date >= :start_date AND o.status IN ('SHIPPED', 'DELIVERED')
+ORDER BY o.order_date DESC
+LIMIT 100 OFFSET 0","{""start_date"": ""2024-01-01""}",OK,
+R2,public.orders o,"o.id, o.customer_id, SUM(o.amount) AS total_amount",,false,"o.id, o.customer_id","[{""col"":""SUM(o.amount)"",""op"":"">"",""val"":100}]",total_amount DESC,50,,"[{""type"": ""left"", ""table"": ""public.customers c"", ""alias"": ""c"", ""method"": ""on"", ""on"": {""group"": [{""left"": ""o.customer_id"", ""op"": ""="", ""right"": ""c.id""}, {""group"": [{""left"": ""c.region"", ""op"": ""="", ""right"": ""'US'""}, {""left"": ""c.vip"", ""op"": ""="", ""right"": ""1""}], ""logic"": ""OR""}], ""logic"": ""AND""}}]","[{""alias"":""rank_in_cust"",""expr"":""RANK()"",""partition_by"":[""o.customer_id""],""order_by"":[""total_amount DESC""]}]",{},Left join with nested OR conditions in ON,"SELECT o.id, o.customer_id, SUM(o.amount) AS total_amount, RANK() OVER (PARTITION BY o.customer_id ORDER BY total_amount DESC) AS rank_in_cust
+FROM public.orders o
+
+LEFT JOIN public.customers c ON (o.customer_id = c.id AND (c.region = 'US' OR c.vip = 1))
+GROUP BY o.id, o.customer_id
+HAVING SUM(o.amount) > 100
+ORDER BY total_amount DESC
+LIMIT 50",{},OK,
+R3,sales.items i,"i.sku, i.name, i.category",i.discontinued IS NULL OR i.stock > {{min_stock}},true,,,"i.category, i.sku",,5,"[{""type"": ""inner"", ""table"": ""sales.item_extra ie"", ""method"": ""using"", ""using"": [""sku""]}]",,"{""min_stock"":10}",USING(sku) join + DISTINCT + OFFSET,"SELECT DISTINCT i.sku, i.name, i.category
+FROM sales.items i
+
+INNER JOIN sales.item_extra ie USING (sku)
+WHERE i.discontinued IS NULL OR i.stock > :min_stock
+ORDER BY i.category, i.sku
+OFFSET 5","{""min_stock"": 10}",OK,
